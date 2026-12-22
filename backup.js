@@ -8,8 +8,10 @@ const FileBackup = (() => {
   const FILE_TYPES = [{ description: 'JSON', accept: { 'application/json': ['.json'] } }];
 
   let handle = null;
-  // none | ok | paused (falta permiso) | error
+  // none | ok | paused (falta permiso) | error | corrupt (el fichero no se puede leer)
   let status = 'none';
+  // true hasta que se lee bien el fichero vinculado: mientras tanto no se escribe en él
+  let unread = false;
   let lastSaved = null;
   let notice = '';
   let timer = null;
@@ -35,20 +37,17 @@ const FileBackup = (() => {
   }
 
   // ---- Lectura / escritura ----
-  async function readFile() {
-    try {
-      const text = await (await handle.getFile()).text();
-      return text.trim() ? parseSnapshot(JSON.parse(text)) : null;
-    } catch {
-      return null;
-    }
+  // null = fichero vacío. Lanza un error si no se puede leer o no es una copia válida.
+  async function readFile(h) {
+    const text = await (await h.getFile()).text();
+    return text.trim() ? parseSnapshot(JSON.parse(text)) : null;
   }
 
   async function write() {
-    if (!handle || status === 'paused') return;
+    if (!handle || unread) return;
     try {
       const writable = await handle.createWritable();
-      await writable.write(JSON.stringify(snapshot(), null, 2));
+      await writable.write(JSON.stringify(Store.snapshot(), null, 2));
       await writable.close();
       status = 'ok';
       lastSaved = Date.now();
@@ -60,13 +59,26 @@ const FileBackup = (() => {
 
   // Fusiona lo que hay en el fichero con lo de este navegador y guarda el resultado
   async function sync() {
-    const file = await readFile();
+    let file;
+    try {
+      unread = true;
+      file = await readFile(handle);
+      unread = false;
+    } catch (err) {
+      // No se escribe encima de algo que no se ha podido leer
+      if (err instanceof SyntaxError || err.message === 'formato') status = 'corrupt';
+      else status = err.name === 'NotAllowedError' ? 'paused' : 'error';
+      renderStatus();
+      return;
+    }
+    status = 'ok';
     if (file) {
-      const local = snapshot();
+      Store.load();
+      const local = Store.snapshot();
       const merged = mergeSnapshots(local, file);
       if (!sameData(merged, local)) {
-        if (!hasData()) notice = t('backup.restored', { name: handle.name });
-        applySnapshot({ ...merged, updatedAt: Math.max(local.updatedAt, file.updatedAt) });
+        if (!Store.hasData()) notice = t('backup.restored', { name: handle.name });
+        Store.apply({ ...merged, updatedAt: Math.max(local.updatedAt, file.updatedAt) });
         if (typeof CloudSync !== 'undefined') CloudSync.schedule();
       }
     }
@@ -76,11 +88,15 @@ const FileBackup = (() => {
   function schedule() {
     if (!handle) return;
     clearTimeout(timer);
-    timer = setTimeout(write, 300);
+    timer = setTimeout(() => {
+      timer = null;
+      write();
+    }, 300);
   }
 
   async function link(newHandle) {
     handle = newHandle;
+    unread = false;
     await kv('readwrite', (s) => s.put(handle, 'fileHandle'));
   }
 
@@ -100,19 +116,19 @@ const FileBackup = (() => {
     try {
       const [h] = await window.showOpenFilePicker({ types: FILE_TYPES });
       if ((await h.requestPermission({ mode: 'readwrite' })) !== 'granted') return;
-      const previous = handle;
-      handle = h;
-      const file = await readFile();
-      if (file && hasData() && !confirm(t('backup.confirmLoad', { n: file.events.length }))) {
-        handle = previous;
+      let file;
+      try {
+        file = await readFile(h);
+      } catch {
+        alert(t('importError'));
         return;
       }
+      if (file && Store.hasData() && !confirm(t('backup.confirmLoad', { n: file.events.length }))) return;
       await link(h);
       status = 'ok';
       if (file) {
-        applySnapshot(asRestore(file));
+        Store.restore(file);
         notice = t('backup.restored', { name: h.name });
-        if (typeof CloudSync !== 'undefined') CloudSync.schedule();
       }
       await write();
     } catch (err) {
@@ -123,11 +139,17 @@ const FileBackup = (() => {
   async function resume() {
     try {
       if ((await handle.requestPermission({ mode: 'readwrite' })) !== 'granted') return;
-      status = 'ok';
       await sync();
     } catch {
       fail();
     }
+  }
+
+  // Sustituye un fichero ilegible por los datos de este navegador
+  async function overwrite() {
+    if (!confirm(t('confirmOverwrite'))) return;
+    unread = false;
+    await write();
   }
 
   async function unlink() {
@@ -177,6 +199,9 @@ const FileBackup = (() => {
     } else if (status === 'paused') {
       text.textContent = t('backup.paused', { name: handle.name });
       buttons.push(button('backup.resume', resume));
+    } else if (status === 'corrupt') {
+      text.textContent = t('backup.corrupt', { name: handle.name });
+      buttons.push(button('backup.retry', resume), button('overwrite', overwrite), button('backup.unlink', unlink));
     } else if (status === 'error') {
       text.textContent = t('backup.error', { name: handle.name });
       buttons.push(button('backup.retry', resume), button('backup.unlink', unlink));
@@ -194,10 +219,10 @@ const FileBackup = (() => {
     if (supported) {
       try {
         handle = (await kv('readonly', (s) => s.get('fileHandle'))) || null;
+        unread = !!handle;
         if (handle) {
           const permission = await handle.queryPermission({ mode: 'readwrite' });
           if (permission === 'granted') {
-            status = 'ok';
             await sync();
           } else {
             status = 'paused';
