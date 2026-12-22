@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#2563eb">
+  <meta name="theme-color" content="#1d4ed8">
   <title>Fichaje</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-32.png" sizes="32x32">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="stylesheet" href="styles.css?v=dev">
 </head>
 <body>
   <main class="app">
@@ -28,7 +28,9 @@
     </header>
 
     <div id="backup" class="backup" role="status"></div>
-    <div id="sync-status" class="sync-status hidden" role="status"></div>
+    <div id="sync-status" class="sync-status hidden"></div>
+    <div id="save-error" class="backup backup-error hidden" role="alert"><span data-i18n="saveError"></span></div>
+    <section id="forgot" class="card forgot hidden"></section>
 
     <section class="card">
       <button type="button" id="clock" class="clock" data-i18n-title="clock.toggle" title="Pulsa para cambiar entre cuenta atrás y tiempo trabajado">
@@ -36,19 +38,19 @@
         <span id="clock-label" class="muted"></span>
       </button>
 
-      <div class="actions">
-        <button id="btn-in" class="btn btn-in" data-i18n="type.in">Entrada</button>
-        <button id="btn-pause" class="btn btn-pause" data-i18n="type.pause">Pausa</button>
-        <button id="btn-resume" class="btn btn-resume" data-i18n="type.resume">Reanudar</button>
-        <button id="btn-out" class="btn btn-out" data-i18n="type.out">Salida</button>
+      <div id="actions" class="actions">
+        <button type="button" id="btn-in" class="btn btn-in" data-i18n="type.in">Entrada</button>
+        <button type="button" id="btn-pause" class="btn btn-pause" data-i18n="type.pause">Pausa</button>
+        <button type="button" id="btn-resume" class="btn btn-resume" data-i18n="type.resume">Reanudar</button>
+        <button type="button" id="btn-out" class="btn btn-out" data-i18n="type.out">Salida</button>
       </div>
 
       <div class="progress-block">
         <div class="progress-head">
-          <span data-i18n="dayToday">Jornada de hoy</span>
+          <span id="day-name">Jornada de hoy</span>
           <span id="day-target" class="muted"></span>
         </div>
-        <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="day-bar">
+        <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-labelledby="day-name" id="day-bar">
           <div class="bar-fill" id="day-fill"></div>
           <div class="bar-extra" id="day-extra"></div>
         </div>
@@ -61,15 +63,16 @@
 
       <div class="progress-block">
         <div class="progress-head">
-          <span data-i18n="week">Semana</span>
+          <span id="week-name" data-i18n="week">Semana</span>
           <span id="week-target" class="muted"></span>
         </div>
-        <div class="bar bar-thin">
+        <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-labelledby="week-name" id="week-bar">
           <div class="bar-fill" id="week-fill"></div>
+          <div class="bar-extra" id="week-extra"></div>
         </div>
         <div class="progress-foot small">
           <span><strong id="week-done">0h 00m</strong> <span data-i18n="consumed">consumido</span></span>
-          <span><strong id="week-left">0h 00m</strong> <span data-i18n="remaining">restante</span></span>
+          <span><strong id="week-left">0h 00m</strong> <span id="week-left-label" data-i18n="remaining">restante</span></span>
         </div>
       </div>
     </section>
@@ -78,20 +81,20 @@
       <div class="section-head">
         <h2 data-i18n="todo.title">Tareas del día</h2>
         <div class="day-nav">
-          <button id="todo-prev" class="ghost nav-arrow" data-i18n-title="todo.prev" data-i18n-aria="todo.prev">‹</button>
-          <span id="todo-day"></span>
-          <button id="todo-next" class="ghost nav-arrow" data-i18n-title="todo.next" data-i18n-aria="todo.next">›</button>
+          <button type="button" id="todo-prev" class="ghost nav-arrow" data-i18n-title="todo.prev" data-i18n-aria="todo.prev">‹</button>
+          <button type="button" id="todo-day" class="todo-day"></button>
+          <button type="button" id="todo-next" class="ghost nav-arrow" data-i18n-title="todo.next" data-i18n-aria="todo.next">›</button>
         </div>
       </div>
       <form id="todo-form" class="todo-add">
-        <input id="todo-input" type="text" autocomplete="off" maxlength="200" data-i18n-placeholder="todo.placeholder" placeholder="Nueva tarea…">
+        <input id="todo-input" data-i18n-aria="todo.placeholder" type="text" autocomplete="off" maxlength="200" data-i18n-placeholder="todo.placeholder" placeholder="Nueva tarea…">
         <button type="submit" class="btn btn-small" data-i18n="add">Añadir</button>
       </form>
       <ul id="todo-list" class="todo-list"></ul>
       <p id="todo-empty" class="muted small hidden" data-i18n="todo.empty">Sin tareas para este día.</p>
       <div class="todo-foot">
         <span id="todo-count" class="muted small"></span>
-        <button id="todo-carry" class="ghost small hidden"></button>
+        <button type="button" id="todo-carry" class="ghost small hidden"></button>
       </div>
     </section>
 
@@ -105,11 +108,11 @@
           <thead>
             <tr>
               <th data-i18n="col.date">Fecha</th>
-              <th data-i18n="col.in">Entrada</th>
-              <th data-i18n="col.out">Salida</th>
-              <th data-i18n="col.pauses">Pausas</th>
+              <th class="wide" data-i18n="col.in">Entrada</th>
+              <th class="wide" data-i18n="col.out">Salida</th>
+              <th class="wide" data-i18n="col.pauses">Pausas</th>
               <th data-i18n="col.worked">Trabajado</th>
-              <th data-i18n="col.target">Jornada</th>
+              <th class="wide" data-i18n="col.target">Jornada</th>
               <th data-i18n="col.balance">Saldo</th>
             </tr>
           </thead>
@@ -117,6 +120,7 @@
           <tfoot id="records-foot"></tfoot>
         </table>
       </div>
+      <p id="balance-total" class="balance-total"></p>
       <p id="records-empty" class="muted small hidden" data-i18n="noRecords">No hay registros este mes.</p>
       <p class="muted small" data-i18n="tableHint">Pulsa en un día para ver o borrar sus fichajes, o marcarlo como festivo.</p>
     </section>
@@ -125,30 +129,56 @@
       <details>
         <summary data-i18n="manual.title">Añadir fichaje manual</summary>
         <form id="manual-form" class="manual">
-          <input type="date" id="manual-date" required>
-          <input type="time" id="manual-time" required>
-          <select id="manual-type">
+          <label class="field"><span data-i18n="entry.date"></span><input type="date" id="manual-date" required></label>
+          <label class="field"><span data-i18n="entry.time"></span><input type="time" id="manual-time" required></label>
+          <label class="field"><span data-i18n="col.type"></span><select id="manual-type">
             <option value="in" data-i18n="type.in">Entrada</option>
             <option value="pause" data-i18n="type.pause">Pausa</option>
             <option value="resume" data-i18n="type.resume">Reanudar</option>
             <option value="out" data-i18n="type.out">Salida</option>
-          </select>
+          </select></label>
           <button type="submit" class="btn btn-small" data-i18n="add">Añadir</button>
         </form>
+        <p id="manual-error" class="form-error hidden" role="alert" data-i18n="entry.future"></p>
       </details>
       <details>
         <summary data-i18n="dayoff.title">Festivos y vacaciones</summary>
         <form id="dayoff-form" class="manual">
-          <input type="date" id="dayoff-date" required>
-          <select id="dayoff-type">
+          <label class="field"><span data-i18n="dayoff.from"></span><input type="date" id="dayoff-date" required></label>
+          <label class="field"><span data-i18n="dayoff.to"></span><input type="date" id="dayoff-to"></label>
+          <label class="field"><span data-i18n="col.type"></span><select id="dayoff-type">
             <option value="" data-i18n="workday">Laborable</option>
             <option value="holiday" data-i18n="dayoff.holiday">Festivo</option>
             <option value="vacation" data-i18n="dayoff.vacation">Vacaciones</option>
             <option value="other" data-i18n="dayoff.other">Otro tipo de ausencia</option>
-          </select>
-          <span id="dayoff-saved" class="saved hidden" data-i18n="saved">Guardado ✓</span>
+          </select></label>
+          <button type="submit" id="dayoff-apply" class="btn btn-small hidden"></button>
+          <span id="dayoff-saved" role="status" class="saved hidden" data-i18n="saved">Guardado ✓</span>
         </form>
         <p class="muted small" data-i18n="dayoff.hint">Un día festivo o de vacaciones tiene jornada 0h: no cuenta para el objetivo semanal ni para el saldo.</p>
+      </details>
+      <details>
+        <summary data-i18n="hours.title">Jornada</summary>
+        <form id="hours-form" class="manual">
+          <div id="hours-days" class="hours-days"></div>
+          <label class="field"><span data-i18n="hours.from"></span><input type="date" id="hours-from" required></label>
+          <button type="submit" class="btn btn-small" data-i18n="entry.save">Guardar</button>
+        </form>
+        <ul id="hours-list" class="hours-list small"></ul>
+        <p class="muted small" data-i18n="hours.hint"></p>
+      </details>
+      <details>
+        <summary data-i18n="alerts.title">Avisos</summary>
+        <div class="alerts">
+          <label class="check"><input type="checkbox" id="alert-done"> <span data-i18n="alerts.done"></span></label>
+          <div class="alert-break">
+            <label class="check"><input type="checkbox" id="alert-break"> <span data-i18n="alerts.break"></span></label>
+            <input type="number" id="alert-break-min" min="1" max="480" step="1" inputmode="numeric" data-i18n-aria="alerts.minutes">
+            <span data-i18n="alerts.minutes"></span>
+          </div>
+        </div>
+        <p id="alert-denied" class="form-error hidden" role="alert" data-i18n="alerts.denied"></p>
+        <p class="muted small" data-i18n="alerts.hint"></p>
       </details>
       <details id="sync-details">
         <summary data-i18n="sync.title">Sincronizar entre dispositivos</summary>
@@ -157,11 +187,11 @@
       <details>
         <summary data-i18n="export.title">Exportar / copia de seguridad</summary>
         <div class="manual">
-          <button id="export-csv" class="btn btn-small" data-i18n="export.csv">Exportar mes (CSV)</button>
-          <button id="export-json" class="btn btn-small" data-i18n="export.json">Copia completa (JSON)</button>
+          <button type="button" id="export-csv" class="btn btn-small" data-i18n="export.csv">Exportar mes (CSV)</button>
+          <button type="button" id="export-json" class="btn btn-small" data-i18n="export.json">Copia completa (JSON)</button>
           <label class="btn btn-small file-btn">
             <span data-i18n="export.restore">Restaurar JSON</span>
-            <input type="file" id="import-json" accept="application/json,.json" hidden>
+            <input type="file" id="import-json" accept="application/json,.json" class="visually-hidden">
           </label>
         </div>
         <p class="muted small" data-i18n="export.hint">Los datos se guardan solo en este navegador. Haz copias de vez en cuando.</p>
@@ -169,10 +199,35 @@
     </section>
   </main>
 
-  <script src="merge.js?v=8"></script>
-  <script src="i18n.js?v=8"></script>
-  <script src="app.js?v=8"></script>
-  <script src="sync.js?v=8"></script>
-  <script src="backup.js?v=8"></script>
+  <dialog id="entry-dialog" class="dialog" aria-labelledby="entry-title">
+    <form id="entry-form">
+      <h2 id="entry-title"></h2>
+      <label class="field"><span data-i18n="col.type"></span><select id="entry-type">
+            <option value="in" data-i18n="type.in">Entrada</option>
+            <option value="pause" data-i18n="type.pause">Pausa</option>
+            <option value="resume" data-i18n="type.resume">Reanudar</option>
+            <option value="out" data-i18n="type.out">Salida</option>
+          </select></label>
+      <label class="field"><span data-i18n="entry.date"></span><input type="date" id="entry-date" required></label>
+      <label class="field"><span data-i18n="entry.time"></span><input type="time" id="entry-time" required></label>
+      <p id="entry-error" class="form-error hidden" role="alert"></p>
+      <div class="dialog-actions">
+        <button type="button" id="entry-delete" class="btn btn-small btn-out" data-i18n="entry.delete"></button>
+        <span class="spacer"></span>
+        <button type="button" id="entry-cancel" class="ghost" data-i18n="entry.cancel"></button>
+        <button type="submit" class="btn btn-small" data-i18n="entry.save"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <script src="merge.js?v=dev"></script>
+  <script src="i18n.js?v=dev"></script>
+  <script src="calc.js?v=dev"></script>
+  <script src="store.js?v=dev"></script>
+  <script src="app.js?v=dev"></script>
+  <script src="sync.js?v=dev"></script>
+  <script src="backup.js?v=dev"></script>
 </body>
 </html>

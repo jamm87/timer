@@ -7,6 +7,7 @@
 //   events:  [{ id, type, ts }]
 //   daysOff: { 'AAAA-MM-DD': tipo }
 //   todos:   { 'AAAA-MM-DD': [{ id, text, done, u }] }   u = última modificación
+//   schedules: { 'AAAA-MM-DD': { h: [7 horas] | null, u } }   horario desde esa fecha
 //   meta:    { deleted: { id: ts }, daysOff: { 'AAAA-MM-DD': ts } }
 //            deleted = fichajes y tareas borrados; daysOff = última modificación de cada marca
 
@@ -27,6 +28,7 @@ function normalizeSnapshot(snap) {
     events: [...snap.events].sort((a, b) => a.ts - b.ts || String(a.id).localeCompare(String(b.id))),
     daysOff: sortKeys(snap.daysOff),
     todos: sortKeys(snap.todos),
+    schedules: sortKeys(snap.schedules || {}),
     meta: { deleted: sortKeys(meta.deleted || {}), daysOff: sortKeys(meta.daysOff || {}) },
   };
 }
@@ -100,10 +102,17 @@ function mergeSnapshots(a, b, now = Date.now()) {
     }
   }
 
+  // Horarios: por fecha gana el más reciente
+  const schedules = { ...(b.schedules || {}) };
+  for (const [k, s] of Object.entries(a.schedules || {})) {
+    if (!schedules[k] || (s.u || 0) >= (schedules[k].u || 0)) schedules[k] = s;
+  }
+
   return normalizeSnapshot({
     events: [...byId.values()],
     daysOff,
     todos,
+    schedules,
     meta: { deleted, daysOff: daysOffMeta },
   });
 }

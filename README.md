@@ -15,12 +15,15 @@ Funciona como **extensión de Chrome** y como **webapp instalable (PWA)**. No ne
 - **Cuenta atrás.** El reloj principal muestra el tiempo que falta para completar la jornada (y las horas extra cuando te pasas). Pulsándolo cambia a tiempo trabajado.
 - **Copia automática en un fichero.** Cada cambio se guarda también en un fichero JSON de tu ordenador, así los datos no se pierden aunque el navegador borre su almacenamiento.
 - **Sincronización entre dispositivos.** Con un token de tu cuenta de GitHub, los datos se guardan en un Gist secreto y se ven en el ordenador y en el móvil. Los cambios de cada dispositivo se fusionan, también los hechos sin conexión.
-- **Fichaje en un clic.** Solo se activan los botones válidos en cada momento: no se puede pausar sin haber entrado, ni reanudar sin estar en pausa.
+- **Fichaje en un clic.** Solo se muestran los botones válidos en cada momento, y cada fichaje se puede deshacer.
 - **Barra de progreso diaria** con el tiempo consumido, el restante y la hora estimada de salida. Si te pasas, el exceso aparece como horas extra.
-- **Cómputo semanal** frente al objetivo de la semana.
-- **Tabla mensual** con entrada, salida, pausas, tiempo trabajado, jornada y saldo de cada día, más el total del mes. Al pulsar un día ves sus fichajes y puedes borrarlos.
+- **Cómputo semanal** frente al objetivo de la semana, con las horas extra.
+- **Salida olvidada.** Si un día no fichas la salida, al volver la app te pregunta a qué hora saliste.
+- **Turnos de noche.** Un turno que pasa de medianoche cuenta en el día en que empieza.
+- **Tabla mensual** con entrada, salida, pausas, tiempo trabajado, jornada y saldo de cada día, más el total del mes y el saldo acumulado. Los laborables sin fichar también restan (desde tu primer fichaje). Al pulsar un día puedes editar, añadir o borrar sus fichajes.
 - **Tareas del día.** Una pequeña lista de tareas por día en la misma pantalla: añadir, marcar como hecha, editar y borrar. Con las flechas puedes ver otros días, y con un botón traes a hoy las pendientes del último día.
-- **Festivos y vacaciones.** Un día marcado tiene jornada 0h y no cuenta para el objetivo semanal ni para el saldo.
+- **Festivos y vacaciones.** Un día marcado tiene jornada 0h y no cuenta para el objetivo semanal ni para el saldo. Se puede marcar un rango de fechas de una vez.
+- **Avisos** opcionales al terminar la jornada o si la pausa se alarga (con la app abierta).
 - **Guardado automático.** Todo se guarda al momento, sin botón de guardar.
 - **Fichajes manuales** para cuando se te olvida fichar.
 - **Exportación** del mes a CSV (se abre en Excel) y **copia de seguridad** completa en JSON (fichajes, festivos y tareas).
@@ -36,7 +39,7 @@ Funciona como **extensión de Chrome** y como **webapp instalable (PWA)**. No ne
 | Viernes | 6h |
 | Sábado y domingo | No laborable |
 
-Total semanal: **40h**. Para cambiarlo, edita `TARGET_HOURS` al principio de [`app.js`](app.js).
+Total semanal: **40h**. Se cambia en la app, en la sección **Jornada**, eligiendo desde qué fecha se aplica: los días anteriores conservan la suya.
 
 ## Instalación
 
@@ -82,6 +85,7 @@ La app sincroniza al abrirse, al volver a ella, un par de segundos después de c
 
 - El token se guarda en el navegador de cada dispositivo y no se sube al Gist. **Desconectar** lo borra de ese dispositivo.
 - Un Gist secreto no aparece en listados, pero quien tenga su URL puede leerlo. Contiene las horas de fichaje, los festivos y las tareas.
+- Si los datos del Gist están dañados, la app no los sobrescribe: avisa y te deja decidir.
 - Si el token caduca o lo revocas, la app avisa y basta con conectar con uno nuevo.
 
 ## Estructura
@@ -89,19 +93,26 @@ La app sincroniza al abrirse, al volver a ella, un par de segundos después de c
 ```
 index.html            Interfaz
 styles.css            Estilos (claro/oscuro, RTL)
-app.js                Lógica: fichajes, cálculos, tabla, exportación
+calc.js               Cálculo de jornadas, turnos y saldos (funciones puras)
+store.js              Datos: carga, guardado, copias y restauración
+app.js                Interfaz
 i18n.js               Traducciones (es, en, fr, ar, zh)
 merge.js              Fusión de datos entre dispositivos
 sync.js               Sincronización con un Gist de GitHub
 backup.js             Copia automática en un fichero del ordenador
-DESIGN.md             Sistema de diseño Skylearn (referencia)
+DESIGN.md             Sistema de diseño Skylearn (colores, radios y espaciado)
 sw.js                 Service worker (uso sin conexión)
 manifest.webmanifest  Manifiesto de la PWA
 manifest.json         Manifiesto de la extensión de Chrome (MV3)
 _locales/             Nombre y descripción de la extensión por idioma
 icons/                Iconos
 docs/                 Capturas
+test/                 Tests
 ```
+
+Tests (Node 22, sin dependencias): `node --test`. Se ejecutan también en cada pull request y antes de publicar.
+
+La versión de los ficheros (`?v=dev`) la pone el workflow al publicar: no hay que cambiarla a mano.
 
 Para añadir un idioma, añade una entrada en `LANGS` y `STRINGS` en [`i18n.js`](i18n.js) y una carpeta en `_locales/`.
 
@@ -117,12 +128,14 @@ Para añadir un idioma, añade una entrada en `LANGS` y `STRINGS` en [`i18n.js`]
 
 **Time Clock** is a browser-based time-tracking app: clock in, take breaks, resume and clock out. It shows a daily progress bar (time done, time left and estimated finish time), a weekly total and a monthly table of records with the balance for each day.
 
-- Workday: 8h 30m Monday to Thursday, 6h on Friday (configurable in `TARGET_HOURS` in `app.js`).
+- Workday: 8h 30m Monday to Thursday, 6h on Friday (change it in the app, from any date).
 - Holidays and vacation days count as 0h.
 - A small daily to-do list, with a button to bring over unfinished tasks from the previous day.
 - Everything is saved automatically, with an optional automatic backup to a file on your computer (Chrome/Edge desktop).
 - Optional sync across devices through a secret Gist in your GitHub account (paste a token with the Gists permission on each device).
 - The main clock counts down the time left in the workday.
+- Asks for the time when you forget to clock out; shifts past midnight count on the day they start.
+- Editable entries, date ranges for vacation, total balance and optional alerts.
 - Manual entries, CSV export and JSON backup/restore.
 - Available in Spanish, English, French, Arabic and Chinese.
 - Works as a Chrome extension (load the folder unpacked from `chrome://extensions`) and as an installable, offline-capable PWA: https://jamm87.github.io/timer/
